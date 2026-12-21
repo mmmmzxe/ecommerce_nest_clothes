@@ -89,9 +89,6 @@ function formatOrderBreakdown(data: OrderMessageData): string[] {
  * Displays full order details and prominent InstaPay payment instructions.
  */
 export function depositRequestTemplate(data: OrderMessageData): string {
-  const depositAmount = data.depositAmountEGP && data.depositAmountEGP > 0 ? data.depositAmountEGP : 50;
-  const remaining = Math.max(0, data.totalEGP - depositAmount);
-
   return [
     `🛍️ مرحباً ${data.customerName}!`,
     `تم استلام طلبك رقم *${data.orderRef}* بنجاح في متجر *Extra Chic*.`,
@@ -100,19 +97,20 @@ export function depositRequestTemplate(data: OrderMessageData): string {
     ...formatOrderBreakdown(data),
     `━━━━━━━━━━━━━━━━━━━━━━`,
     ``,
-    `💳 *لتأكيد الحجز وتجهيز الشحن، يرجى سداد العربون:*`,
-
-    `📱 *رقم InstaPay *`,
-    `👉 *${INSTAPAY_PHONE}*`,
-    
-    `📱 *رقم Vodafone Cash *`,
-    `👉 *${VODAFONE_PHONE}*`,
+    `عشان نأكد طلب حضرتك ونبدأ نجهزه، بنحتاج ديبوزت حجز للتأكيد.`,
+    `زي ما تحبي من الاجمالي وكل اللي حضرتك هتدفعه بيتخصم من إجمالي الطلب.`,
     ``,
-    `━━━━━━━━━━━━━━━━━━━━━━`,
-    `📸 *بعد التحويل:*`,
-    `أرسل *صورة إيصال التحويل (Screenshot)* هنا مباشرةً وسيتم تأكيد طلبك تلقائياً وتجهيزه للشحن! ✅`,
     ``,
-    `شكراً لتسوقك معنا! 💜`,
+    `حضرتك تقدر تحول من هنا:`,
+    ` 📱 انستا باي: ${INSTAPAY_PHONE}`,
+    ` باسم محمد علي`,
+    ``,
+    ` 📱 فودافون كاش: ${VODAFONE_PHONE}`,
+    ` باسم محمد علي`,
+    ``,
+    ` أول ما حضرتك تحول، ياريت تبعتلنا سكرين شوت، وهنأكد طلب حضرتك فوراً 💖`,
+    ``,
+    ` لو لا قدر الله حضرتك مش هتستلمي، مصاريف الشحن مدفوعة مقدماً، فمتدفعيش للمندوب أي فلوس.`,
   ].join('\n');
 }
 

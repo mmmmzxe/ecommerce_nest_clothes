@@ -1,5 +1,6 @@
 import { IsMongoId } from "class-validator";
 import { Types } from "mongoose";
+import { AkkedliSubmission } from "src/Akkedli/akkedli.types";
 
 export enum OrderStatus {
     pending="pending",
@@ -76,15 +77,7 @@ export interface IOrder extends IOrderInputs {
     intentId?: string,
     deposit?: number,
     depositReceipt?: { secure_url: string; public_id: string },
-    flextockSubmission?: {
-        status: 'not_submitted' | 'submitted' | 'failed';
-        submittedAt?: Date;
-        flextockOrderCode?: string;
-        lastError?: string;
-        attempts: number;
-        lastStatusNote?: string;
-        lastSyncedAt?: Date;
-    },
+    akkedliSubmission?: AkkedliSubmission,
     updatedAt:Date,
     createdAt:Date
 }

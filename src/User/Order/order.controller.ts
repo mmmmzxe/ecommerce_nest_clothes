@@ -51,12 +51,12 @@ export class OrderController {
     }
 
     @Role(["admin", "superAdmin"])
-    @Post("bulk-submit-flextock")
-    async bulkSubmitFlextock(@Body("orderIds") orderIds: string[]) {
+    @Post("bulk-submit-akkedli")
+    async bulkSubmitAkkedli(@Body("orderIds") orderIds: string[]) {
         if (!Array.isArray(orderIds) || orderIds.length === 0) {
             throw new BadRequestException("orderIds array is required");
         }
-        return await this.orderService.bulkSubmitFlextock(orderIds);
+        return await this.orderService.bulkSubmitAkkedli(orderIds);
     }
 
     @Post(":orderId/paymob")
@@ -99,15 +99,9 @@ export class OrderController {
     }
 
     @Role(["admin", "superAdmin"])
-    @Post(":orderId/retry-flextock")
-    async retryFlextock(@Param() params: OrderIdDTO) {
-        return await this.orderService.retryFlextock(params.orderId);
-    }
-
-    @Role(["admin", "superAdmin"])
-    @Post(":orderId/sync-flextock")
-    async syncFlextock(@Param() params: OrderIdDTO) {
-        return await this.orderService.syncFlextock(params.orderId);
+    @Post(":orderId/retry-akkedli")
+    async retryAkkedli(@Param() params: OrderIdDTO) {
+        return await this.orderService.retryAkkedli(params.orderId);
     }
 
 

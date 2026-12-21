@@ -13,7 +13,9 @@ import { NestExpressApplication } from "@nestjs/platform-express";
 
 async function bootstrap() {
 
-  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    rawBody: true,
+  });
   app.setGlobalPrefix('api');
   app.enableCors()
   app.use("/paymob/webhook", express.raw({ type: 'application/json' }))

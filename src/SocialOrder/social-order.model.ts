@@ -1,5 +1,5 @@
 import { MongooseModule, Prop, raw, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { FlextockStatus } from 'src/Flextock/flextock.service';
+import { AkkedliSubmission } from 'src/Akkedli/akkedli.types';
 import { Document, Types } from 'mongoose';
 
 export type SellerName = 'Fatma' | 'Mariam' | 'Zeinab' | 'Sara';
@@ -12,16 +12,8 @@ export interface EditHistoryEntry {
   previousState?: Record<string, any>;
 }
 
-// ─── Flextock Integration Tracking ──────────────────────────────────────────
-export interface FlextockSubmission {
-  status: FlextockStatus;
-  submittedAt?: Date;
-  flextockOrderCode?: string;
-  lastError?: string;
-  attempts: number;
-  lastStatusNote?: string;
-  lastSyncedAt?: Date;
-}
+// ─── Akkedli Integration Tracking ──────────────────────────────────────────
+export type { AkkedliSubmission };
 
 export interface SocialVariant {
   color?: string;
@@ -143,19 +135,24 @@ export class SocialOrder {
   @Prop({ type: String, required: false })
   deliveryNotes?: string;
 
-  // ─── Flextock Integration ────────────────────────────────────────────────────
+  // ─── Akkedli Integration ─────────────────────────────────────────────────────
   @Prop(
     raw({
       status: { type: String, enum: ['not_submitted', 'submitted', 'failed'], default: 'not_submitted' },
       submittedAt: { type: Date },
-      flextockOrderCode: { type: String },
+      externalOrderId: { type: String },
+      akkedliOrderId: { type: String },
+      confirmationStatus: { type: String, enum: ['pending', 'confirmed', 'cancelled'], default: 'pending' },
+      confirmedAt: { type: Date },
+      cancelledAt: { type: Date },
       lastError: { type: String },
+      lastErrorCode: { type: String },
       attempts: { type: Number, default: 0 },
-      lastStatusNote: { type: String },
+      lastWebhookEventId: { type: String },
       lastSyncedAt: { type: Date },
     }),
   )
-  flextockSubmission?: FlextockSubmission;
+  akkedliSubmission?: AkkedliSubmission;
 }
 
 const socialOrderSchema = SchemaFactory.createForClass(SocialOrder);

@@ -2,6 +2,7 @@ import { MongooseModule, Prop, raw, Schema, SchemaFactory } from "@nestjs/mongoo
 import { Document, SchemaTypes, Types } from "mongoose";
 import { ICartProduct } from "src/User/Cart/cart.interface";
 import { IDepositConfirmation, IOrder, IorderProduct, IWhatsAppConfirmation, OrderStatus, PaymentWay } from "src/User/Order/order.interface";
+import { AkkedliSubmission } from "src/Akkedli/akkedli.types";
 
 
 
@@ -105,27 +106,24 @@ export class Order {
     }))
     depositConfirmation?: IDepositConfirmation;
 
-    // ─── Flextock Integration ──────────────────────────────────────────────────
+    // ─── Akkedli Integration ───────────────────────────────────────────────────
     @Prop(
         raw({
             status: { type: String, enum: ['not_submitted', 'submitted', 'failed'], default: 'not_submitted' },
             submittedAt: { type: Date },
-            flextockOrderCode: { type: String },
+            externalOrderId: { type: String },
+            akkedliOrderId: { type: String },
+            confirmationStatus: { type: String, enum: ['pending', 'confirmed', 'cancelled'], default: 'pending' },
+            confirmedAt: { type: Date },
+            cancelledAt: { type: Date },
             lastError: { type: String },
+            lastErrorCode: { type: String },
             attempts: { type: Number, default: 0 },
-            lastStatusNote: { type: String },
+            lastWebhookEventId: { type: String },
             lastSyncedAt: { type: Date },
         }),
     )
-    flextockSubmission?: {
-        status: 'not_submitted' | 'submitted' | 'failed';
-        submittedAt?: Date;
-        flextockOrderCode?: string;
-        lastError?: string;
-        attempts: number;
-        lastStatusNote?: string;
-        lastSyncedAt?: Date;
-    };
+    akkedliSubmission?: AkkedliSubmission;
 }
 
 const orderSchema = SchemaFactory.createForClass(Order)

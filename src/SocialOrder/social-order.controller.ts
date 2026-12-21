@@ -94,17 +94,17 @@ export class SocialOrderController {
   }
 
   /**
-   * POST /social-orders/bulk-submit-flextock
-   * SuperAdmin: bulk submit selected social orders to Flextock
+   * POST /social-orders/bulk-submit-akkedli
+   * SuperAdmin: bulk submit selected social orders to Akkedli
    */
-  @Post('bulk-submit-flextock')
+  @Post('bulk-submit-akkedli')
   @Role(['superAdmin'])
-  async bulkSubmitFlextock(@Body('orderIds') orderIds: string[]) {
+  async bulkSubmitAkkedli(@Body('orderIds') orderIds: string[]) {
     try {
       if (!Array.isArray(orderIds) || orderIds.length === 0) {
         throw new InternalServerErrorException('orderIds must be a non-empty array of strings');
       }
-      const results = await this.socialOrderService.bulkSubmitFlextock(orderIds);
+      const results = await this.socialOrderService.bulkSubmitAkkedli(orderIds);
       return { message: 'Bulk submission completed', data: results };
     } catch (error) {
       if (error instanceof InternalServerErrorException) throw error;
@@ -170,34 +170,15 @@ export class SocialOrderController {
   }
 
   /**
-   * POST /social-orders/:id/retry-flextock
-   * SuperAdmin only — retry a failed or never-submitted Flextock submission.
+   * POST /social-orders/:id/retry-akkedli
+   * SuperAdmin only — submit or retry sending a social order to Akkedli.
    */
-  @Post(':id/retry-flextock')
+  @Post(':id/retry-akkedli')
   @Role(['superAdmin'])
-  async retryFlextock(@Param('id') id: string) {
+  async retryAkkedli(@Param('id') id: string) {
     try {
-      const order = await this.socialOrderService.retryFlextock(id);
-      return { message: 'Flextock submission attempted', data: order };
-    } catch (error) {
-      if (
-        error instanceof NotFoundException ||
-        error instanceof InternalServerErrorException
-      ) throw error;
-      throw new InternalServerErrorException(error);
-    }
-  }
-
-  /**
-   * POST /social-orders/:id/sync-flextock
-   * SuperAdmin only — fetch the latest status for an order from Flextock.
-   */
-  @Post(':id/sync-flextock')
-  @Role(['superAdmin'])
-  async syncFlextockStatus(@Param('id') id: string) {
-    try {
-      const order = await this.socialOrderService.syncFlextockStatus(id);
-      return { message: 'Flextock status synced', data: order };
+      const order = await this.socialOrderService.retryAkkedli(id);
+      return { message: 'Akkedli submission attempted', data: order };
     } catch (error) {
       if (
         error instanceof NotFoundException ||

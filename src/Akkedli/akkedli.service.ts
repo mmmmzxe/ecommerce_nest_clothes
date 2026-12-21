@@ -180,7 +180,8 @@ export class AkkedliService {
 
       rawPhone = orderDoc.phone || '';
       addressLine = (orderDoc.address || '').trim();
-      notes = (orderDoc.note || '').trim();
+      const rawNote = (orderDoc.note || '').trim();
+      notes = rawNote && rawNote.toLowerCase() !== 'null' ? rawNote : '';
 
       if (
         orderDoc.shippingId &&

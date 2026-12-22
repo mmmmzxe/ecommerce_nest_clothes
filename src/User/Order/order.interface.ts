@@ -12,20 +12,6 @@ export enum OrderStatus {
     delivered="delivered",
 }
 
-export interface IWhatsAppConfirmation {
-    confirmedVia: 'whatsapp';
-    confirmedAt: Date;
-    whatsappPhone: string;
-    whatsappMessageId: string;
-}
-
-export interface IDepositConfirmation {
-    depositConfirmed: boolean;
-    confirmedVia: 'whatsapp';
-    confirmedAt: Date;
-    whatsappMessageId: string;
-}
-
 
 export enum PaymentWay {
     cash= "cash",

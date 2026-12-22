@@ -1,7 +1,7 @@
 import { MongooseModule, Prop, raw, Schema, SchemaFactory } from "@nestjs/mongoose";
 import { Document, SchemaTypes, Types } from "mongoose";
 import { ICartProduct } from "src/User/Cart/cart.interface";
-import { IDepositConfirmation, IOrder, IorderProduct, IWhatsAppConfirmation, OrderStatus, PaymentWay } from "src/User/Order/order.interface";
+import { IorderProduct, OrderStatus, PaymentWay } from "src/User/Order/order.interface";
 import { AkkedliSubmission } from "src/Akkedli/akkedli.types";
 import { FlextockSubmission } from "src/Flextock/flextock.service";
 
@@ -88,24 +88,6 @@ export class Order {
         public_id: { type: String, required: false }
     }))
     depositReceipt?: { secure_url: string; public_id: string };
-
-    // ─── WhatsApp Confirmation ───────────────────────────────────────────────────
-    @Prop(raw({
-        confirmedVia: { type: String, default: 'whatsapp' },
-        confirmedAt: { type: Date },
-        whatsappPhone: { type: String },
-        whatsappMessageId: { type: String },
-    }))
-    whatsappConfirmation?: IWhatsAppConfirmation;
-
-    // ─── Deposit Confirmation via WhatsApp ───────────────────────────────────────
-    @Prop(raw({
-        depositConfirmed: { type: Boolean, default: false },
-        confirmedVia: { type: String, default: 'whatsapp' },
-        confirmedAt: { type: Date },
-        whatsappMessageId: { type: String },
-    }))
-    depositConfirmation?: IDepositConfirmation;
 
     // ─── Akkedli Integration ───────────────────────────────────────────────────
     @Prop(

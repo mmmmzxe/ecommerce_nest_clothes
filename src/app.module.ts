@@ -13,7 +13,6 @@ import { SupportModule } from './Support/support.module';
 import { ShippingModule } from './Shipping/shipping.module';
 import { AnnouncementModule } from './Announcement/announcement.module';
 import { SocialOrderModule } from './SocialOrder/social-order.module';
-import { WhatsAppModule } from './WhatsApp/whatsapp.module';
 import { AkkedliModule } from './Akkedli/akkedli.module';
 import { FlextockModule } from './Flextock/flextock.module';
 import { CacheModule } from '@nestjs/cache-manager';
@@ -51,7 +50,6 @@ if (!databaseUrl) {
     ShippingModule,
     AnnouncementModule,
     SocialOrderModule,
-    WhatsAppModule,
     AkkedliModule,
     FlextockModule,
   ],

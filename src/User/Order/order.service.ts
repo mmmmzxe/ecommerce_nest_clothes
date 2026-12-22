@@ -20,6 +20,7 @@ import { whatsappEvent } from "src/WhatsApp/whatsapp.event";
 import { emit } from "process";
 import { ShippingRepository } from "src/DB/models/Shipping/shipping.repository";
 import { AkkedliApiError, AkkedliService } from "src/Akkedli/akkedli.service";
+import { FlextockService } from "src/Flextock/flextock.service";
 
 @Injectable()
 export class OrderService {
@@ -32,7 +33,8 @@ export class OrderService {
         private readonly userRepository: UserRepository,
         private readonly paymobService: PaymobService,
         private readonly shippingRepository: ShippingRepository,
-        private readonly akkedliService: AkkedliService
+        private readonly akkedliService: AkkedliService,
+        private readonly flextockService: FlextockService
     ) { }
 
     private getSelection(product: { variant?: { color?: string; size?: string } }, fallback?: { color?: string; size?: string }) {
@@ -417,12 +419,18 @@ export class OrderService {
 
 
 
-            // Automatic submission to Akkedli when order is placed or on_way if not yet submitted
+            // Automatic submission to Akkedli & Flextock when order is placed or on_way if not yet submitted
             if (body.status === OrderStatus.placed || body.status === OrderStatus.onWay) {
-                const existing = (order as any).akkedliSubmission;
-                if (existing?.status !== 'submitted') {
+                const existingAkkedli = (order as any).akkedliSubmission;
+                if (existingAkkedli?.status !== 'submitted') {
                     this.submitToAkkedli(order).catch((err) =>
                         console.error(`Async Akkedli submission failed for order ${order._id}:`, err),
+                    );
+                }
+                const existingFlextock = (order as any).flextockSubmission;
+                if (existingFlextock?.status !== 'submitted') {
+                    this.submitToFlextock(order).catch((err) =>
+                        console.error(`Async Flextock submission failed for order ${order._id}:`, err),
                     );
                 }
             }
@@ -567,6 +575,186 @@ export class OrderService {
                             error: (refreshed as any)?.akkedliSubmission?.lastError || 'Unknown error',
                         });
                     }
+                } else {
+                    results.push({ id, status: 'failed', error: 'Order not found' });
+                }
+            } catch (err: any) {
+                results.push({ id, status: 'failed', error: err?.message ?? String(err) });
+            }
+        }
+        return results;
+    }
+
+    // ─── Submit regular order to Flextock ──────────────────────────────────
+    async submitToFlextock(order: any): Promise<void> {
+        const currentAttempts = ((order as any).flextockSubmission?.attempts ?? 0) + 1;
+        try {
+            await this.orderRepository.updateOne(
+                { _id: order._id },
+                {
+                    $set: {
+                        'flextockSubmission.status': 'not_submitted',
+                        'flextockSubmission.attempts': currentAttempts,
+                        'flextockSubmission.lastError': null,
+                    },
+                },
+            );
+
+            const populatedOrder: any = typeof order.toObject === 'function' ? order.toObject() : { ...order };
+
+            if (order.shippingId) {
+                const shippingIdStr = typeof order.shippingId === 'object' && (order.shippingId as any)._id
+                    ? (order.shippingId as any)._id.toString()
+                    : order.shippingId.toString();
+                try {
+                    const shipping = await this.shippingRepository.findOne({ _id: new Types.ObjectId(shippingIdStr) });
+                    if (shipping) {
+                        populatedOrder.shippingId = shipping;
+                    }
+                } catch {
+                    // fallback
+                }
+            }
+
+            if (order.createdBy) {
+                try {
+                    const user = await this.userRepository.findOne({ _id: order.createdBy });
+                    if (user) {
+                        populatedOrder.createdBy = user;
+                    }
+                } catch {
+                    // fallback
+                }
+            }
+
+            for (let i = 0; i < (populatedOrder.products || []).length; i++) {
+                const prod = populatedOrder.products[i];
+                if (prod.productId && typeof prod.productId !== 'object') {
+                    try {
+                        const fullProduct = await this.productRepository.findOne({ _id: new Types.ObjectId(prod.productId.toString()) });
+                        if (fullProduct) {
+                            populatedOrder.products[i].productId = fullProduct;
+                        }
+                    } catch {
+                        // fallback
+                    }
+                }
+            }
+
+            const flextockOrderCode = await this.flextockService.submitOrder(populatedOrder);
+
+            await this.orderRepository.updateOne(
+                { _id: order._id },
+                {
+                    $set: {
+                        'flextockSubmission.status': 'submitted',
+                        'flextockSubmission.submittedAt': new Date(),
+                        'flextockSubmission.flextockOrderCode': flextockOrderCode,
+                        'flextockSubmission.lastError': null,
+                        'flextockSubmission.attempts': currentAttempts,
+                    },
+                },
+            );
+        } catch (err: any) {
+            const message: string = err?.message ?? String(err);
+            console.error(`Flextock submission failed for order ${order._id}: ${message}`);
+
+            const orderCode = `EXC-${order._id.toString()}`;
+            const alreadyExists =
+                /already exists/i.test(message) ||
+                /duplicate/i.test(message) ||
+                message.includes(orderCode);
+
+            if (alreadyExists) {
+                await this.orderRepository.updateOne(
+                    { _id: order._id },
+                    {
+                        $set: {
+                            'flextockSubmission.status': 'submitted',
+                            'flextockSubmission.submittedAt': (order as any).flextockSubmission?.submittedAt || new Date(),
+                            'flextockSubmission.flextockOrderCode': orderCode,
+                            'flextockSubmission.lastError': null,
+                            'flextockSubmission.attempts': currentAttempts,
+                        },
+                    },
+                );
+                return;
+            }
+
+            await this.orderRepository.updateOne(
+                { _id: order._id },
+                {
+                    $set: {
+                        'flextockSubmission.status': 'failed',
+                        'flextockSubmission.lastError': message,
+                        'flextockSubmission.attempts': currentAttempts,
+                    },
+                },
+            );
+        }
+    }
+
+    // ─── Retry Flextock submission ─────────────────────────────────────────
+    async retryFlextock(orderId: Types.ObjectId | string) {
+        try {
+            const id = new Types.ObjectId(orderId.toString());
+            const order = await this.orderRepository.findOne({ _id: id });
+            if (!order) {
+                throw new NotFoundException('Order not found');
+            }
+            await this.submitToFlextock(order);
+            return await this.orderRepository.findOne({ _id: id });
+        } catch (error) {
+            if (error instanceof HttpException) throw error;
+            throw new InternalServerErrorException(error);
+        }
+    }
+
+    // ─── Sync Flextock status ──────────────────────────────────────────────
+    async syncFlextock(orderId: Types.ObjectId | string) {
+        try {
+            const id = new Types.ObjectId(orderId.toString());
+            const order = await this.orderRepository.findOne({ _id: id });
+            if (!order) {
+                throw new NotFoundException('Order not found');
+            }
+            const flextockCode = (order as any).flextockSubmission?.flextockOrderCode || `EXC-${id.toString()}`;
+            const statusResult = await this.flextockService.getOrderStatus(flextockCode);
+            if (!statusResult) {
+                throw new BadRequestException('Could not retrieve status from Flextock');
+            }
+            const updatedNote = `Flextock status: ${statusResult.order_status}` +
+                (statusResult.tracking_number ? ` | Tracking: ${statusResult.tracking_number}` : '') +
+                (statusResult.courier_name ? ` | Courier: ${statusResult.courier_name}` : '');
+
+            await this.orderRepository.updateOne(
+                { _id: id },
+                {
+                    $set: {
+                        'flextockSubmission.status': 'submitted',
+                        'flextockSubmission.flextockOrderCode': flextockCode,
+                        'flextockSubmission.lastError': null,
+                        'flextockSubmission.lastStatusNote': updatedNote,
+                        'flextockSubmission.lastSyncedAt': new Date(),
+                    },
+                },
+            );
+            return await this.orderRepository.findOne({ _id: id });
+        } catch (error) {
+            if (error instanceof HttpException) throw error;
+            throw new InternalServerErrorException(error);
+        }
+    }
+
+    // ─── Bulk Submit Flextock ──────────────────────────────────────────────
+    async bulkSubmitFlextock(orderIds: string[]) {
+        const results: { id: string; status: 'success' | 'failed'; error?: string }[] = [];
+        for (const id of orderIds) {
+            try {
+                const order = await this.orderRepository.findOne({ _id: new Types.ObjectId(id.toString()) });
+                if (order) {
+                    await this.submitToFlextock(order);
+                    results.push({ id, status: 'success' });
                 } else {
                     results.push({ id, status: 'failed', error: 'Order not found' });
                 }

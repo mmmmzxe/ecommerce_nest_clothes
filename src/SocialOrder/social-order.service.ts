@@ -14,6 +14,7 @@ import { CreateSocialOrderDto } from './dto/create-social-order.dto';
 import { SocialOrderRepository } from './social-order.repository';
 import { TypeSocialOrder, SocialProduct } from './social-order.model';
 import { AkkedliApiError, AkkedliService } from 'src/Akkedli/akkedli.service';
+import { FlextockService } from 'src/Flextock/flextock.service';
 
 const SELLER_NAMES = ['Fatma', 'Mariam', 'Zeinab', 'Sara'] as const;
 
@@ -25,6 +26,7 @@ export class SocialOrderService {
     private readonly socialOrderRepository: SocialOrderRepository,
     private readonly cloudService: CloudService,
     private readonly akkedliService: AkkedliService,
+    private readonly flextockService: FlextockService,
     private readonly userRepository: UserRepository,
   ) {}
 
@@ -233,18 +235,19 @@ export class SocialOrderService {
         throw new NotFoundException('Social order not found');
       }
 
-      // ── Submit to Akkedli on confirmation (idempotent) ───────────────────
+      // ── Submit to Akkedli & Flextock on confirmation (idempotent) ────────
       if (status === 'confirmed') {
-        const existing = (order as any).akkedliSubmission;
-        const alreadySubmitted = existing?.status === 'submitted';
-
-        if (!alreadySubmitted) {
+        const existingAkkedli = (order as any).akkedliSubmission;
+        if (existingAkkedli?.status !== 'submitted') {
           this.submitToAkkedli(updated).catch((err) =>
             this.logger.error(`Async Akkedli submission failed for ${id}: ${err.message}`),
           );
-        } else {
-          this.logger.log(
-            `Order ${id} already submitted to Akkedli (external_order_id: ${existing.externalOrderId}). Skipping re-submission.`,
+        }
+
+        const existingFlextock = (order as any).flextockSubmission;
+        if (existingFlextock?.status !== 'submitted') {
+          this.submitToFlextock(updated).catch((err) =>
+            this.logger.error(`Async Flextock submission failed for ${id}: ${err.message}`),
           );
         }
       }
@@ -380,6 +383,196 @@ export class SocialOrderService {
             status: 'failed',
             error: (updated as any)?.akkedliSubmission?.lastError || 'Unknown error',
           });
+        }
+      } catch (err: any) {
+        results.push({ id, status: 'failed', error: err?.message || String(err) });
+      }
+    }
+    return results;
+  }
+
+  // ─── Internal: submit a single order to Flextock and persist result ──────
+  private async submitToFlextock(order: TypeSocialOrder): Promise<void> {
+    const id = (order._id as any).toString();
+    const currentAttempts = ((order as any).flextockSubmission?.attempts ?? 0) + 1;
+
+    try {
+      await this.socialOrderRepository.findOneAndUpdate(
+        { _id: order._id },
+        {
+          $set: {
+            'flextockSubmission.status': 'not_submitted',
+            'flextockSubmission.attempts': currentAttempts,
+            'flextockSubmission.lastError': null,
+          },
+        },
+      );
+
+      const populatedOrder: any = typeof (order as any).toObject === 'function' ? (order as any).toObject() : { ...order };
+      if (order.createdByUserId) {
+        const userIdStr = (order.createdByUserId as any)?._id
+          ? (order.createdByUserId as any)._id.toString()
+          : order.createdByUserId.toString();
+        try {
+          const user = await this.userRepository.findOne({ _id: new Types.ObjectId(userIdStr) });
+          if (user) {
+            populatedOrder.createdByUserId = user;
+          }
+        } catch {
+          // fallback
+        }
+      }
+
+      const flextockOrderCode = await this.flextockService.submitOrder(populatedOrder);
+
+      await this.socialOrderRepository.findOneAndUpdate(
+        { _id: order._id },
+        {
+          $set: {
+            'flextockSubmission.status': 'submitted',
+            'flextockSubmission.submittedAt': new Date(),
+            'flextockSubmission.flextockOrderCode': flextockOrderCode,
+            'flextockSubmission.lastError': null,
+            'flextockSubmission.attempts': currentAttempts,
+          },
+        },
+      );
+
+      this.logger.log(`Order ${id} successfully submitted to Flextock as ${flextockOrderCode}`);
+    } catch (err: any) {
+      const message: string = err?.message ?? String(err);
+
+      const alreadyExists = /already exists/i.test(message) || /duplicate/i.test(message);
+      if (alreadyExists) {
+        const inferredCode = `EXC-${id}`;
+        await this.socialOrderRepository.findOneAndUpdate(
+          { _id: order._id },
+          {
+            $set: {
+              'flextockSubmission.status': 'submitted',
+              'flextockSubmission.submittedAt': new Date(),
+              'flextockSubmission.flextockOrderCode': inferredCode,
+              'flextockSubmission.lastError': null,
+              'flextockSubmission.attempts': currentAttempts,
+            },
+          },
+        );
+        return;
+      }
+
+      this.logger.error(`Flextock submission failed for order ${id}: ${message}`);
+
+      await this.socialOrderRepository.findOneAndUpdate(
+        { _id: order._id },
+        {
+          $set: {
+            'flextockSubmission.status': 'failed',
+            'flextockSubmission.lastError': message,
+            'flextockSubmission.attempts': currentAttempts,
+          },
+        },
+      );
+    }
+  }
+
+  // ─── Retry a failed Flextock submission ──────────────────────────────────
+  async retryFlextock(id: Types.ObjectId | string): Promise<TypeSocialOrder> {
+    try {
+      const orderId = new Types.ObjectId(id.toString());
+      const order = await this.socialOrderRepository.findOne({ _id: orderId });
+      if (!order) throw new NotFoundException('Social order not found');
+
+      if ((order as any).status !== 'confirmed') {
+        throw new InternalServerErrorException(
+          'Only confirmed orders can be submitted to Flextock.',
+        );
+      }
+
+      const existing = (order as any).flextockSubmission;
+      if (existing?.status === 'submitted') {
+        throw new InternalServerErrorException(
+          `Order is already submitted to Flextock (code: ${existing.flextockOrderCode}).`,
+        );
+      }
+
+      await this.submitToFlextock(order);
+
+      const refreshed = await this.socialOrderRepository.findOne({ _id: orderId });
+      return refreshed!;
+    } catch (error) {
+      if (
+        error instanceof NotFoundException ||
+        error instanceof InternalServerErrorException
+      ) throw error;
+      throw new InternalServerErrorException(error);
+    }
+  }
+
+  // ─── Sync Flextock order status (called on-demand) ────────────────────────
+  async syncFlextockStatus(id: Types.ObjectId | string): Promise<TypeSocialOrder> {
+    try {
+      const orderId = new Types.ObjectId(id.toString());
+      const order = await this.socialOrderRepository.findOne({ _id: orderId });
+      if (!order) throw new NotFoundException('Social order not found');
+
+      const flextockCode = (order as any).flextockSubmission?.flextockOrderCode || `EXC-${orderId.toString()}`;
+
+      const statusResult = await this.flextockService.getOrderStatus(flextockCode);
+      if (!statusResult) {
+        throw new InternalServerErrorException(
+          'Could not retrieve status from Flextock.',
+        );
+      }
+
+      const updatedNote = `Flextock status: ${statusResult.order_status}` +
+        (statusResult.tracking_number ? ` | Tracking: ${statusResult.tracking_number}` : '') +
+        (statusResult.courier_name ? ` | Courier: ${statusResult.courier_name}` : '');
+
+      await this.socialOrderRepository.findOneAndUpdate(
+        { _id: orderId },
+        {
+          $set: {
+            'flextockSubmission.status': 'submitted',
+            'flextockSubmission.flextockOrderCode': flextockCode,
+            'flextockSubmission.lastError': null,
+            'flextockSubmission.lastStatusNote': updatedNote,
+            'flextockSubmission.lastSyncedAt': new Date(),
+          },
+        },
+      );
+
+      const refreshed = await this.socialOrderRepository.findOne({ _id: orderId });
+      return refreshed!;
+    } catch (error) {
+      if (
+        error instanceof NotFoundException ||
+        error instanceof InternalServerErrorException
+      ) throw error;
+      throw new InternalServerErrorException(error);
+    }
+  }
+
+  // ─── Bulk Submit Social Orders to Flextock ──────────────────────────────
+  async bulkSubmitFlextock(orderIds: (Types.ObjectId | string)[]): Promise<{ id: string; status: 'submitted' | 'failed' | 'skipped'; error?: string }[]> {
+    const results: { id: string; status: 'submitted' | 'failed' | 'skipped'; error?: string }[] = [];
+    for (const rawId of orderIds) {
+      const id = rawId.toString();
+      try {
+        const order = await this.socialOrderRepository.findOne({ _id: new Types.ObjectId(id) });
+        if (!order) {
+          results.push({ id, status: 'skipped', error: 'Order not found' });
+          continue;
+        }
+        if ((order as any).flextockSubmission?.status === 'submitted') {
+          results.push({ id, status: 'skipped', error: 'Already submitted' });
+          continue;
+        }
+        await this.submitToFlextock(order);
+        const updated = await this.socialOrderRepository.findOne({ _id: new Types.ObjectId(id) });
+        if ((updated as any)?.flextockSubmission?.status === 'submitted') {
+          results.push({ id, status: 'submitted' });
+        } else {
+          results.push({ id, status: 'failed', error: (updated as any)?.flextockSubmission?.lastError || 'Unknown error' });
         }
       } catch (err: any) {
         results.push({ id, status: 'failed', error: err?.message || String(err) });

@@ -16,9 +16,10 @@ import { ShippingRepository } from "src/DB/models/Shipping/shipping.repository";
 import { ShippingModel } from "src/DB/models/Shipping/shipping.model";
 import { CloudService } from "src/common/service/cloud.service";
 import { AkkedliModule } from "src/Akkedli/akkedli.module";
+import { FlextockModule } from "src/Flextock/flextock.module";
 
 @Module({
-    imports:[CartModel, ProductModel, OrderModel, UserModel, PaymobModule, ShippingModel, AkkedliModule],
+    imports:[CartModel, ProductModel, OrderModel, UserModel, PaymobModule, ShippingModel, AkkedliModule, FlextockModule],
     controllers:[OrderController],
     providers:[
         OrderService,

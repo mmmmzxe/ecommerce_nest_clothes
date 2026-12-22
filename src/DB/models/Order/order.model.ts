@@ -3,6 +3,7 @@ import { Document, SchemaTypes, Types } from "mongoose";
 import { ICartProduct } from "src/User/Cart/cart.interface";
 import { IDepositConfirmation, IOrder, IorderProduct, IWhatsAppConfirmation, OrderStatus, PaymentWay } from "src/User/Order/order.interface";
 import { AkkedliSubmission } from "src/Akkedli/akkedli.types";
+import { FlextockSubmission } from "src/Flextock/flextock.service";
 
 
 
@@ -124,6 +125,20 @@ export class Order {
         }),
     )
     akkedliSubmission?: AkkedliSubmission;
+
+    // ─── Flextock Integration ──────────────────────────────────────────────────
+    @Prop(
+        raw({
+            status: { type: String, enum: ['not_submitted', 'submitted', 'failed'], default: 'not_submitted' },
+            submittedAt: { type: Date },
+            flextockOrderCode: { type: String },
+            lastError: { type: String },
+            attempts: { type: Number, default: 0 },
+            lastStatusNote: { type: String },
+            lastSyncedAt: { type: Date },
+        }),
+    )
+    flextockSubmission?: FlextockSubmission;
 }
 
 const orderSchema = SchemaFactory.createForClass(Order)

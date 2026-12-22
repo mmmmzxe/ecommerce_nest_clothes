@@ -112,7 +112,7 @@ export class WhatsAppService {
         apiSecret: process.env.WHATSAPP_API_SECRET || '',
         apiBaseUrl: process.env.WHATSAPP_API_BASE_URL || 'https://hashtagmarketing.agency/api',
         webhookSecret: process.env.WHATSAPP_WEBHOOK_SECRET || process.env.WHATSAPP_API_SECRET || '',
-        botPhone: process.env.WHATSAPP_BOT_PHONE || '201286198016',
+        botPhone: process.env.WHATSAPP_BOT_PHONE || '201043401076',
         instapayPhone: process.env.INSTAPAY_PHONE || '01128560748',
         vodafonePhone: process.env.VODAFONE_PHONE || '01286198016',
         isEnabled: true,

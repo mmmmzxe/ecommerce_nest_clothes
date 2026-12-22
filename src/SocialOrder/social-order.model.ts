@@ -1,5 +1,6 @@
 import { MongooseModule, Prop, raw, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { AkkedliSubmission } from 'src/Akkedli/akkedli.types';
+import { FlextockSubmission } from 'src/Flextock/flextock.service';
 import { Document, Types } from 'mongoose';
 
 export type SellerName = 'Fatma' | 'Mariam' | 'Zeinab' | 'Sara';
@@ -12,8 +13,8 @@ export interface EditHistoryEntry {
   previousState?: Record<string, any>;
 }
 
-// ─── Akkedli Integration Tracking ──────────────────────────────────────────
-export type { AkkedliSubmission };
+// ─── Akkedli & Flextock Integration Tracking ────────────────────────────────
+export type { AkkedliSubmission, FlextockSubmission };
 
 export interface SocialVariant {
   color?: string;
@@ -153,6 +154,20 @@ export class SocialOrder {
     }),
   )
   akkedliSubmission?: AkkedliSubmission;
+
+  // ─── Flextock Integration ────────────────────────────────────────────────────
+  @Prop(
+    raw({
+      status: { type: String, enum: ['not_submitted', 'submitted', 'failed'], default: 'not_submitted' },
+      submittedAt: { type: Date },
+      flextockOrderCode: { type: String },
+      lastError: { type: String },
+      attempts: { type: Number, default: 0 },
+      lastStatusNote: { type: String },
+      lastSyncedAt: { type: Date },
+    }),
+  )
+  flextockSubmission?: FlextockSubmission;
 }
 
 const socialOrderSchema = SchemaFactory.createForClass(SocialOrder);

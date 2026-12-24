@@ -64,8 +64,8 @@ export class SocialOrder {
       raw({
         productName: { type: String, required: true },
         productImage: {
-          secure_url: { type: String },
-          public_id: { type: String },
+          secure_url: { type: String, required: true },
+          public_id: { type: String, required: true },
         },
         price: { type: Number, required: true },
         productNotes: { type: String },

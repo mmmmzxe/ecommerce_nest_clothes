@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ForbiddenException,
   Injectable,
   InternalServerErrorException,
@@ -137,6 +138,18 @@ export class SocialOrderService {
         });
       }
 
+      if (processedProducts.length === 0) {
+        throw new BadRequestException('At least one product is required.');
+      }
+      for (const product of processedProducts) {
+        if (!product.productName?.trim()) {
+          throw new BadRequestException('Each product must have a name.');
+        }
+        if (!product.productImage?.secure_url || !product.productImage?.public_id) {
+          throw new BadRequestException('Each product must have an image.');
+        }
+      }
+
       // Legacy flat fields mapping for backward compatibility
       const primaryProduct = processedProducts[0];
       const totalQuantity = processedProducts.reduce(
@@ -172,7 +185,7 @@ export class SocialOrderService {
 
       return order;
     } catch (error) {
-      if (error instanceof ForbiddenException) throw error;
+      if (error instanceof ForbiddenException || error instanceof BadRequestException) throw error;
       throw new InternalServerErrorException(error);
     }
   }

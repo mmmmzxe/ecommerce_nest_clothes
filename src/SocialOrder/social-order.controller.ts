@@ -7,6 +7,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   Req,
   UploadedFiles,
   UseGuards,
@@ -54,8 +55,11 @@ export class SocialOrderController {
    */
   @Get()
   @Role(['superAdmin'])
-  async findAll() {
+  async findAll(@Query('page') page?: string, @Query('limit') limit?: string, @Query('search') search?: string) {
     try {
+      if (page !== undefined || limit !== undefined || search !== undefined) {
+        return { message: 'Done', ...(await this.socialOrderService.getPage(page, limit, search)) };
+      }
       const orders = await this.socialOrderService.findAll();
       return { message: 'Done', data: orders };
     } catch (error) {
@@ -84,8 +88,11 @@ export class SocialOrderController {
    */
   @Get('my-orders')
   @Role(['admin'])
-  async findMyOrders(@Req() req: Request) {
+  async findMyOrders(@Req() req: Request, @Query('page') page?: string, @Query('limit') limit?: string, @Query('search') search?: string) {
     try {
+      if (page !== undefined || limit !== undefined || search !== undefined) {
+        return { message: 'Done', ...(await this.socialOrderService.getPage(page, limit, search, req['user'])) };
+      }
       const orders = await this.socialOrderService.findMyOrders(req['user']);
       return { message: 'Done', data: orders };
     } catch (error) {

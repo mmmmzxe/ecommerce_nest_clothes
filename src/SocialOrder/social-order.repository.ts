@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import { Model, Types, FilterQuery } from 'mongoose';
 import { DBService } from 'src/DB/db.service';
 import { SocialOrder, TypeSocialOrder } from './social-order.model';
 
@@ -11,6 +11,25 @@ export class SocialOrderRepository extends DBService<TypeSocialOrder> {
     private readonly socialOrderModel: Model<TypeSocialOrder>,
   ) {
     super(socialOrderModel);
+  }
+
+  async findPage(page: number, limit: number, userId?: Types.ObjectId, sellerName?: string, search = '') {
+    const filter: FilterQuery<TypeSocialOrder> = {};
+    if (userId) {
+      filter.$or = [{ createdByUserId: userId }, ...(sellerName ? [{ createdBy: sellerName }] : [])];
+    }
+    if (search.trim()) {
+      const escaped = search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const match = { $regex: escaped, $options: 'i' };
+      filter.$and = [{ $or: ['customerName', 'customerPhone', 'createdBy', 'productName', 'products.productName'].map((field) => ({ [field]: match })) }];
+    }
+    const [data, total] = await Promise.all([
+      this.socialOrderModel.find(filter).sort({ createdAt: -1, _id: -1 })
+        .skip((page - 1) * limit).limit(limit)
+        .populate({ path: 'createdByUserId', select: 'name email' }).exec(),
+      this.socialOrderModel.countDocuments(filter).exec(),
+    ]);
+    return { data, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } };
   }
 
   async findByUserId(userId: Types.ObjectId, sellerName?: string): Promise<TypeSocialOrder[]> {

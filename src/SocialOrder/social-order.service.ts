@@ -21,6 +21,17 @@ const SELLER_NAMES = ['Fatma', 'Mariam', 'Zeinab', 'Sara'] as const;
 
 @Injectable()
 export class SocialOrderService {
+  async getPage(page?: string, limit?: string, search?: string, user?: TypeUser) {
+    const safePage = Math.max(1, Math.floor(Number(page) || 1));
+    const safeLimit = Math.min(100, Math.max(1, Math.floor(Number(limit) || 20)));
+    if (!Number.isSafeInteger(safePage) || !Number.isSafeInteger(safeLimit)) {
+      throw new BadRequestException('Invalid pagination');
+    }
+    return this.socialOrderRepository.findPage(
+      safePage, safeLimit, user ? new Types.ObjectId((user._id as any).toString()) : undefined,
+      user?.name, String(search || '').slice(0, 200),
+    );
+  }
   private readonly logger = new Logger(SocialOrderService.name);
 
   constructor(

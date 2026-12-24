@@ -236,23 +236,22 @@ export class SocialOrderService {
       }
 
       // ── Submit to Akkedli & Flextock on confirmation (idempotent) ────────
+      // Wait for both integrations so the list endpoint returns their real
+      // submission states, just as the detail-page retry action does.
       if (status === 'confirmed') {
         const existingAkkedli = (order as any).akkedliSubmission;
-        if (existingAkkedli?.status !== 'submitted') {
-          this.submitToAkkedli(updated).catch((err) =>
-            this.logger.error(`Async Akkedli submission failed for ${id}: ${err.message}`),
-          );
-        }
-
         const existingFlextock = (order as any).flextockSubmission;
-        if (existingFlextock?.status !== 'submitted') {
-          this.submitToFlextock(updated).catch((err) =>
-            this.logger.error(`Async Flextock submission failed for ${id}: ${err.message}`),
-          );
-        }
+        await Promise.all([
+          existingAkkedli?.status === 'submitted'
+            ? Promise.resolve()
+            : this.submitToAkkedli(updated),
+          existingFlextock?.status === 'submitted'
+            ? Promise.resolve()
+            : this.submitToFlextock(updated),
+        ]);
       }
 
-      return updated;
+      return (await this.socialOrderRepository.findOne({ _id: new Types.ObjectId(id) })) || updated;
     } catch (error) {
       if (error instanceof NotFoundException) throw error;
       throw new InternalServerErrorException(error);
@@ -561,6 +560,10 @@ export class SocialOrderService {
         const order = await this.socialOrderRepository.findOne({ _id: new Types.ObjectId(id) });
         if (!order) {
           results.push({ id, status: 'skipped', error: 'Order not found' });
+          continue;
+        }
+        if ((order as any).status !== 'confirmed') {
+          results.push({ id, status: 'skipped', error: 'Order must be confirmed first' });
           continue;
         }
         if ((order as any).flextockSubmission?.status === 'submitted') {

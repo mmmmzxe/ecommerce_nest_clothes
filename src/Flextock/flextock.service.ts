@@ -99,18 +99,12 @@ export class FlextockService {
       return tokenCache.accessToken;
     }
 
-    const username =
-      process.env.FLEXTOCK_USERNAME ||
-      process.env.EXTRACHIC_USER ||
-      'Extrachic';
-    const password =
-      process.env.FLEXTOCK_PASSWORD ||
-      process.env.EXTRACHIC_PASS ||
-      'Extrachic!!@@';
-    const key =
-      process.env.FLEXTOCK_API_KEY ||
-      process.env.EXTRACHIC_API_KEY ||
-      'NcFGQuop.BheGyBpjqGZxIXUVcws7XB26fiX2iZw2';
+    // Credentials must exist only in the server's secret environment. Never
+    // provide source-code fallbacks: a fallback is public as soon as the code
+    // is shared or committed.
+    const username = process.env.FLEXTOCK_USERNAME?.trim();
+    const password = process.env.FLEXTOCK_PASSWORD;
+    const key = process.env.FLEXTOCK_API_KEY?.trim();
 
     if (!username || !password || !key) {
       throw new Error(

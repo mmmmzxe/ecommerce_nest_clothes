@@ -5,7 +5,6 @@ describe('AkkedliService', () => {
   const originalEnv = process.env;
 
   const mockOrderModel = { findOne: jest.fn(), updateOne: jest.fn() };
-  const mockSocialOrderModel = { findOne: jest.fn(), updateOne: jest.fn() };
   const mockProductModel = { updateOne: jest.fn() };
   const mockWebhookEventModel = { create: jest.fn() };
 
@@ -20,7 +19,6 @@ describe('AkkedliService', () => {
     };
     service = new AkkedliService(
       mockOrderModel as any,
-      mockSocialOrderModel as any,
       mockProductModel as any,
       mockWebhookEventModel as any,
     );

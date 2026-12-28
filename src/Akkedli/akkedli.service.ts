@@ -12,10 +12,6 @@ import { Model, Types } from 'mongoose';
 import * as url from 'url';
 import { Order, typeOrder } from 'src/DB/models/Order/order.model';
 import { Product, productType } from 'src/DB/models/Product/product.model';
-import {
-  SocialOrder,
-  TypeSocialOrder,
-} from 'src/SocialOrder/social-order.model';
 import { OrderStatus, PaymentWay } from 'src/User/Order/order.interface';
 import {
   AkkedliWebhookEvent,
@@ -53,8 +49,6 @@ export class AkkedliService {
 
   constructor(
     @InjectModel(Order.name) private readonly orderModel: Model<typeOrder>,
-    @InjectModel(SocialOrder.name)
-    private readonly socialOrderModel: Model<TypeSocialOrder>,
     @InjectModel(Product.name)
     private readonly productModel: Model<productType>,
     @InjectModel(AkkedliWebhookEvent.name)
@@ -234,97 +228,6 @@ export class AkkedliService {
       if (shippingCostNum === 0 && finalPrice > itemsSum) {
         shippingCostNum = Math.max(0, finalPrice - itemsSum);
       }
-    } else if (Array.isArray(orderDoc.products) && orderDoc.products.length > 0) {
-      // SocialOrder multi-product schema
-      customerName = String(orderDoc.customerName || 'Customer')
-        .trim()
-        .slice(0, 255);
-      rawPhone = orderDoc.customerPhone || '';
-      addressLine = String(orderDoc.customerAddress || '').trim();
-      city = String(orderDoc.city || '').trim();
-      notes = String(orderDoc.deliveryNotes || '').trim();
-      paymentMethod = 'cod';
-
-      let itemsSum = 0;
-      for (const product of orderDoc.products) {
-        const unitPrice = Number(product.price) || 0;
-        const variants =
-          Array.isArray(product.variants) && product.variants.length > 0
-            ? product.variants
-            : [
-                {
-                  color: product.color,
-                  size: product.size,
-                  quantity: Number(product.quantity) || 1,
-                },
-              ];
-
-        for (const variant of variants) {
-          const qty = Math.min(
-            9999,
-            Math.max(1, Math.round(Number(variant.quantity) || 0)),
-          );
-          if (qty < 1) continue;
-          itemsSum += unitPrice * qty;
-
-          const variantParts: string[] = [];
-          if (variant.color) variantParts.push(variant.color);
-          if (variant.size) variantParts.push(variant.size);
-          const itemName = (
-            variantParts.length > 0
-              ? `${product.productName || 'Item'} (${variantParts.join(' / ')})`
-              : product.productName || 'Item'
-          )
-            .trim()
-            .slice(0, 255);
-
-          const sku = this.buildSkuCode(
-            product.productName || 'item',
-            variant.color,
-            variant.size,
-          );
-
-          const itemObj: AkkedliOrderItemPayload = {
-            name: itemName || 'Item',
-            quantity: qty,
-          };
-          if (sku) itemObj.sku = sku;
-          if (unitPrice > 0) itemObj.amount = this.toMoneyString(unitPrice);
-          items.push(itemObj);
-        }
-      }
-
-      totalAmountNum = itemsSum;
-    } else {
-      // SocialOrder legacy flat fields
-      customerName = String(orderDoc.customerName || 'Customer')
-        .trim()
-        .slice(0, 255);
-      rawPhone = orderDoc.customerPhone || '';
-      addressLine = String(orderDoc.customerAddress || '').trim();
-      city = String(orderDoc.city || '').trim();
-      notes = String(orderDoc.deliveryNotes || '').trim();
-      paymentMethod = 'cod';
-
-      const qty = Math.min(
-        9999,
-        Math.max(1, Math.round(Number(orderDoc.quantity) || 1)),
-      );
-      const unitPrice = Number(orderDoc.price) || 0;
-      const itemName = String(orderDoc.productName || 'Item')
-        .trim()
-        .slice(0, 255);
-      const sku = this.buildSkuCode(itemName, orderDoc.color, orderDoc.size);
-
-      const itemObj: AkkedliOrderItemPayload = {
-        name: itemName || 'Item',
-        quantity: qty,
-      };
-      if (sku) itemObj.sku = sku;
-      if (unitPrice > 0) itemObj.amount = this.toMoneyString(unitPrice);
-      items.push(itemObj);
-
-      totalAmountNum = unitPrice * qty;
     }
 
     if (items.length === 0) {
@@ -615,19 +518,9 @@ export class AkkedliService {
     );
 
     if (!updatedRegular) {
-      const updatedSocial = await this.applyWebhookToSocialOrder(
-        eventName,
-        eventId,
-        externalOrderId,
-        akkedliOrderId,
-        validOccurredAt,
+      this.logger.warn(
+        `Akkedli webhook ${eventName} (${eventId}): no matching Order found for external_order_id="${externalOrderId}"`,
       );
-
-      if (!updatedSocial) {
-        this.logger.warn(
-          `Akkedli webhook ${eventName} (${eventId}): no matching Order or SocialOrder found for external_order_id="${externalOrderId}"`,
-        );
-      }
     }
 
     return { ok: true, event: eventName };
@@ -744,63 +637,6 @@ export class AkkedliService {
 
     this.logger.log(
       `Regular order ${order._id} marked cancelled via Akkedli webhook (${eventId})`,
-    );
-    return true;
-  }
-
-  private async applyWebhookToSocialOrder(
-    eventName: 'order.confirmed' | 'order.cancelled',
-    eventId: string,
-    externalOrderId: string,
-    akkedliOrderId: string | undefined,
-    occurredAt: Date,
-  ): Promise<boolean> {
-    const mongoId = this.extractMongoId(externalOrderId);
-    const filter = mongoId
-      ? {
-          $or: [
-            { 'akkedliSubmission.externalOrderId': externalOrderId },
-            { _id: mongoId },
-          ],
-        }
-      : { 'akkedliSubmission.externalOrderId': externalOrderId };
-
-    const order = await this.socialOrderModel.findOne(filter);
-    if (!order) return false;
-
-    const now = new Date();
-    const updateSet: Record<string, any> = {
-      'akkedliSubmission.status': 'submitted',
-      'akkedliSubmission.externalOrderId': externalOrderId,
-      'akkedliSubmission.lastError': null,
-      'akkedliSubmission.lastErrorCode': null,
-      'akkedliSubmission.lastWebhookEventId': eventId,
-      'akkedliSubmission.lastSyncedAt': now,
-    };
-    if (akkedliOrderId) {
-      updateSet['akkedliSubmission.akkedliOrderId'] = akkedliOrderId;
-    }
-
-    if (eventName === 'order.confirmed') {
-      updateSet['akkedliSubmission.confirmationStatus'] = 'confirmed';
-      updateSet['akkedliSubmission.confirmedAt'] = occurredAt;
-      if (order.status === 'pending') {
-        updateSet.status = 'confirmed';
-      }
-    } else {
-      updateSet['akkedliSubmission.confirmationStatus'] = 'cancelled';
-      updateSet['akkedliSubmission.cancelledAt'] = occurredAt;
-      if (order.status !== 'cancelled') {
-        updateSet.status = 'cancelled';
-      }
-    }
-
-    await this.socialOrderModel.updateOne(
-      { _id: order._id },
-      { $set: updateSet },
-    );
-    this.logger.log(
-      `SocialOrder ${order._id} updated to ${eventName} via Akkedli webhook (${eventId})`,
     );
     return true;
   }

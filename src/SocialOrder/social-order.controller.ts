@@ -101,25 +101,6 @@ export class SocialOrderController {
   }
 
   /**
-   * POST /social-orders/bulk-submit-akkedli
-   * SuperAdmin: bulk submit selected social orders to Akkedli
-   */
-  @Post('bulk-submit-akkedli')
-  @Role(['superAdmin'])
-  async bulkSubmitAkkedli(@Body('orderIds') orderIds: string[]) {
-    try {
-      if (!Array.isArray(orderIds) || orderIds.length === 0) {
-        throw new InternalServerErrorException('orderIds must be a non-empty array of strings');
-      }
-      const results = await this.socialOrderService.bulkSubmitAkkedli(orderIds);
-      return { message: 'Bulk submission completed', data: results };
-    } catch (error) {
-      if (error instanceof InternalServerErrorException) throw error;
-      throw new InternalServerErrorException(error);
-    }
-  }
-
-  /**
    * POST /social-orders/bulk-submit-flextock
    * SuperAdmin: bulk submit selected social orders to Flextock
    */
@@ -191,25 +172,6 @@ export class SocialOrderController {
       const order = await this.socialOrderService.updateStatus(id, status);
       return { message: 'Done', data: order };
     } catch (error) {
-      throw new InternalServerErrorException(error);
-    }
-  }
-
-  /**
-   * POST /social-orders/:id/retry-akkedli
-   * SuperAdmin only — submit or retry sending a social order to Akkedli.
-   */
-  @Post(':id/retry-akkedli')
-  @Role(['superAdmin'])
-  async retryAkkedli(@Param('id') id: string) {
-    try {
-      const order = await this.socialOrderService.retryAkkedli(id);
-      return { message: 'Akkedli submission attempted', data: order };
-    } catch (error) {
-      if (
-        error instanceof NotFoundException ||
-        error instanceof InternalServerErrorException
-      ) throw error;
       throw new InternalServerErrorException(error);
     }
   }

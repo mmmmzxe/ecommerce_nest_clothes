@@ -6,7 +6,6 @@ import * as http from 'http';
 import * as request from 'supertest';
 import { Order } from 'src/DB/models/Order/order.model';
 import { Product } from 'src/DB/models/Product/product.model';
-import { SocialOrder } from 'src/SocialOrder/social-order.model';
 import { OrderStatus } from 'src/User/Order/order.interface';
 import { AkkedliWebhookEvent } from './akkedli-webhook-event.model';
 import { AkkedliController } from './akkedli.controller';
@@ -18,10 +17,6 @@ describe('Akkedli Integration (HTTP + Webhook + Outbound)', () => {
   const originalEnv = process.env;
 
   const mockOrderModel = {
-    findOne: jest.fn(),
-    updateOne: jest.fn(),
-  };
-  const mockSocialOrderModel = {
     findOne: jest.fn(),
     updateOne: jest.fn(),
   };
@@ -56,10 +51,6 @@ describe('Akkedli Integration (HTTP + Webhook + Outbound)', () => {
       providers: [
         AkkedliService,
         { provide: getModelToken(Order.name), useValue: mockOrderModel },
-        {
-          provide: getModelToken(SocialOrder.name),
-          useValue: mockSocialOrderModel,
-        },
         { provide: getModelToken(Product.name), useValue: mockProductModel },
         {
           provide: getModelToken(AkkedliWebhookEvent.name),
